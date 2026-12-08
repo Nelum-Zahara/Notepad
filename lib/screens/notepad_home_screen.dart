@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/note.dart';
+import '../models/note_alarm.dart';
 import '../services/alarm_service.dart';
 import '../services/note_service.dart';
 import '../services/task_service.dart';
@@ -8,8 +9,9 @@ import '../utils/date_formatter.dart';
 import '../widgets/profile_menu_sheet.dart';
 import 'alarms_screen.dart';
 import 'note_editor_screen.dart';
+import 'task_records_screen.dart';
 
-/// Displays the list or grid of saved notes and allows creating, editing, and deleting them.
+/// Main shell displaying Notes, To Do, and Profile tabs via a bottom navigation footer.
 class NotepadHomeScreen extends StatefulWidget {
   const NotepadHomeScreen({
     super.key,
@@ -27,6 +29,7 @@ class NotepadHomeScreen extends StatefulWidget {
 }
 
 class _NotepadHomeScreenState extends State<NotepadHomeScreen> {
+  int _selectedTabIndex = 0;
   bool _isGridView = false;
 
   Future<void> _openEditor({Note? note}) async {
@@ -115,106 +118,219 @@ class _NotepadHomeScreenState extends State<NotepadHomeScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  AppBar _buildAppBar(BuildContext context, List<Note> notes) {
     final colorScheme = Theme.of(context).colorScheme;
 
+    if (_selectedTabIndex == 1) {
+      final activeIds = notes.map((n) => n.id).toSet();
+      final hasCompleted = widget.taskService.completedTasks.isNotEmpty ||
+          widget.alarmService
+              .noteAlarms(activeNoteIds: activeIds, isEnabled: false)
+              .isNotEmpty;
+      return AppBar(
+        title: const Text('To Do'),
+        actions: [
+          if (hasCompleted)
+            TextButton(
+              onPressed: () {
+                widget.taskService.clearCompleted();
+                widget.alarmService.clearCompletedNoteAlarms();
+              },
+              child: const Text('Clear Done'),
+            ),
+        ],
+      );
+    }
+
+    if (_selectedTabIndex == 2) {
+      return AppBar(
+        title: const Text('Profile'),
+      );
+    }
+
+    return AppBar(
+      title: Row(
+        children: [
+          const Text('Notepad'),
+          if (notes.isNotEmpty) ...[
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 3,
+              ),
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                '${notes.length}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onPrimaryContainer,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        if (notes.isNotEmpty)
+          IconButton(
+            tooltip: _isGridView ? 'List view' : 'Grid view',
+            icon: Icon(
+              _isGridView
+                  ? Icons.view_agenda_outlined
+                  : Icons.grid_view_outlined,
+            ),
+            onPressed: () {
+              setState(() {
+                _isGridView = !_isGridView;
+              });
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _buildNotesBody(List<Note> notes) {
+    if (notes.isEmpty) {
+      return const _EmptyNotesView();
+    }
+
+    if (_isGridView) {
+      return GridView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          childAspectRatio: 0.9,
+        ),
+        itemCount: notes.length,
+        itemBuilder: (context, index) {
+          final note = notes[index];
+          return _NoteCard(
+            note: note,
+            linkedAlarm: widget.alarmService.alarmForNote(note.id),
+            isGrid: true,
+            onTap: () => _openEditor(note: note),
+            onDelete: () => _deleteNote(note),
+          );
+        },
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      itemCount: notes.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final note = notes[index];
+        return _NoteCard(
+          note: note,
+          linkedAlarm: widget.alarmService.alarmForNote(note.id),
+          isGrid: false,
+          onTap: () => _openEditor(note: note),
+          onDelete: () => _deleteNote(note),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.noteService,
+      listenable: Listenable.merge([
+        widget.noteService,
+        widget.alarmService,
+        widget.taskService,
+      ]),
       builder: (context, _) {
         final notes = widget.noteService.notes;
+        final activeIds = notes.map((n) => n.id).toSet();
+        final pendingTasksCount = widget.taskService.pendingTasks.length +
+            widget.alarmService
+                .noteAlarms(activeNoteIds: activeIds, isEnabled: true)
+                .length;
+        final activeAlarmsCount = widget.alarmService.activeCount;
 
         return Scaffold(
-          appBar: AppBar(
-            title: Row(
-              children: [
-                const Text('Notepad'),
-                if (notes.isNotEmpty) ...[
-                  const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '${notes.length}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onPrimaryContainer,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              if (notes.isNotEmpty)
-                IconButton(
-                  tooltip: _isGridView ? 'List view' : 'Grid view',
-                  icon: Icon(
-                    _isGridView
-                        ? Icons.view_agenda_outlined
-                        : Icons.grid_view_outlined,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _isGridView = !_isGridView;
-                    });
-                  },
-                ),
-              IconButton(
-                tooltip: 'Profile menu',
-                icon: const Icon(Icons.account_circle_outlined),
-                onPressed: () => showProfileMenuSheet(
-                  context,
-                  noteService: widget.noteService,
-                  alarmService: widget.alarmService,
-                  taskService: widget.taskService,
-                ),
+          appBar: _buildAppBar(context, notes),
+          body: IndexedStack(
+            index: _selectedTabIndex,
+            children: [
+              _buildNotesBody(notes),
+              TaskRecordsView(
+                taskService: widget.taskService,
+                alarmService: widget.alarmService,
+                noteService: widget.noteService,
+              ),
+              ProfileMenuView(
+                noteService: widget.noteService,
+                alarmService: widget.alarmService,
+                taskService: widget.taskService,
+                onSelectNotesTab: () {
+                  setState(() {
+                    _selectedTabIndex = 0;
+                  });
+                },
+                onSelectToDoTab: () {
+                  setState(() {
+                    _selectedTabIndex = 1;
+                  });
+                },
               ),
             ],
           ),
-          body: notes.isEmpty
-              ? const _EmptyNotesView()
-              : _isGridView
-                  ? GridView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
-                        childAspectRatio: 0.9,
-                      ),
-                      itemCount: notes.length,
-                      itemBuilder: (context, index) => _NoteCard(
-                        note: notes[index],
-                        isGrid: true,
-                        onTap: () => _openEditor(note: notes[index]),
-                        onDelete: () => _deleteNote(notes[index]),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                      itemCount: notes.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: 12),
-                      itemBuilder: (context, index) => _NoteCard(
-                        note: notes[index],
-                        isGrid: false,
-                        onTap: () => _openEditor(note: notes[index]),
-                        onDelete: () => _deleteNote(notes[index]),
-                      ),
-                    ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => _openEditor(),
-            icon: const Icon(Icons.add),
-            label: const Text('New Note'),
+          floatingActionButton: _selectedTabIndex == 0
+              ? FloatingActionButton.extended(
+                  onPressed: () => _openEditor(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('New Note'),
+                )
+              : null,
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _selectedTabIndex,
+            onDestinationSelected: (index) {
+              setState(() {
+                _selectedTabIndex = index;
+              });
+            },
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.note_alt_outlined),
+                selectedIcon: Icon(Icons.note_alt),
+                label: 'Notes',
+              ),
+              NavigationDestination(
+                icon: Badge.count(
+                  count: pendingTasksCount,
+                  isLabelVisible: pendingTasksCount > 0,
+                  child: const Icon(Icons.checklist_outlined),
+                ),
+                selectedIcon: Badge.count(
+                  count: pendingTasksCount,
+                  isLabelVisible: pendingTasksCount > 0,
+                  child: const Icon(Icons.checklist),
+                ),
+                label: 'To Do',
+              ),
+              NavigationDestination(
+                icon: Badge.count(
+                  count: activeAlarmsCount,
+                  isLabelVisible: activeAlarmsCount > 0,
+                  child: const Icon(Icons.person_outline),
+                ),
+                selectedIcon: Badge.count(
+                  count: activeAlarmsCount,
+                  isLabelVisible: activeAlarmsCount > 0,
+                  child: const Icon(Icons.person),
+                ),
+                label: 'Profile',
+              ),
+            ],
           ),
         );
       },
@@ -274,12 +390,14 @@ class _EmptyNotesView extends StatelessWidget {
 class _NoteCard extends StatelessWidget {
   const _NoteCard({
     required this.note,
+    required this.linkedAlarm,
     required this.isGrid,
     required this.onTap,
     required this.onDelete,
   });
 
   final Note note;
+  final NoteAlarm? linkedAlarm;
   final bool isGrid;
   final VoidCallback onTap;
   final VoidCallback onDelete;
@@ -291,6 +409,8 @@ class _NoteCard extends StatelessWidget {
     final hasTitle = note.title.isNotEmpty;
     final displayTitle = hasTitle ? note.title : 'Untitled';
     final timestamp = formatTimestamp(note.updatedAt);
+    final activeAlarm =
+        linkedAlarm != null && linkedAlarm!.isEnabled ? linkedAlarm : null;
 
     return Card(
       child: InkWell(
@@ -301,17 +421,58 @@ class _NoteCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                displayTitle,
-                maxLines: isGrid ? 2 : 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  fontStyle: hasTitle ? FontStyle.normal : FontStyle.italic,
-                  color: hasTitle
-                      ? colorScheme.onSurface
-                      : colorScheme.onSurfaceVariant,
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      displayTitle,
+                      maxLines: isGrid ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        fontStyle:
+                            hasTitle ? FontStyle.normal : FontStyle.italic,
+                        color: hasTitle
+                            ? colorScheme.onSurface
+                            : colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  if (activeAlarm != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colorScheme.primaryContainer
+                              .withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.alarm_on,
+                              size: 13,
+                              color: colorScheme.onPrimaryContainer,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              formatTimestamp(activeAlarm.scheduledAt),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.onPrimaryContainer,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
               ),
               if (note.content.isNotEmpty) ...[
                 const SizedBox(height: 6),

@@ -3,13 +3,14 @@
 A clean, modern Notepad application built with Flutter and Material 3.
 
 ## Features
-- **Notes Management**: Create, view, edit, and delete notes with separate titles, multi-line content, and live character counts.
+- **3-Tab Navigation Footer**: Bottom `NavigationBar` with **Notes**, **To Do**, and **Profile** tabs, live badge counts, and preserved tab state.
+- **Notes Management**: Create, view, edit (via card tap or **Edit** button), and delete notes with separate title/body cards, live word & character counts, and bottom-right **Save** button.
 - **Timestamps**: Automatic `createdAt`, `updatedAt`, and `deletedAt` tracking with readable relative dates (`Today`, `Yesterday`, `Tomorrow`, or calendar date).
-- **Material 3 UI**: Warm paper-inspired light and dark themes (`ThemeMode.system`) with note count badges and a **List / Grid** view toggle.
-- **Profile Menu**: Quick access to workspace counts, **Recently Deleted**, **Alarm System**, and **Task Records**.
-- **Recently Deleted**: Soft-delete notes into trash, restore them back to Notepad, permanently delete individual notes, or empty the trash.
-- **Alarm System**: Schedule reminders (custom date/time or quick presets), optionally link them to a note, toggle alarms on/off, preview ring behavior, and snooze (5 min) or dismiss ringing alarms.
-- **Task Records**: Track tasks to be done and completed tasks with completion timestamps and quick clear-completed support.
+- **Material 3 UI**: Warm paper-inspired light and dark themes (`ThemeMode.system`), note count badges, and a **List / Grid** view toggle.
+- **To Do Tab**: Track tasks to be done, automatically view alarm-linked notes with their scheduled times, and manage completed items with **Clear Done** support.
+- **Profile Tab**: Workspace overview cards (**Saved Notes**, **Pending**, **Done**) plus quick access to **Recently Deleted**, **Alarm System**, and **Task Records**.
+- **Recently Deleted**: Soft-delete notes into trash (with Undo snackbar), restore them back to Notes, permanently delete individual notes, or empty the trash.
+- **Alarm System**: New-note alarm prompt (`Set an Alarm?`), create/edit alarms from **Alarm System** or inside **Edit Note**, schedule reminders (date/time pickers or quick presets), link notes, preview ring, and snooze (5 min) or dismiss ringing alarms.
 
 ## Project Structure
 ```text

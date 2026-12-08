@@ -103,8 +103,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Draft Idea'), findsNothing);
 
-    // Open Profile menu -> Recently Deleted.
-    await tester.tap(find.byIcon(Icons.account_circle_outlined));
+    // Open Profile tab -> Recently Deleted.
+    await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
     expect(find.text('Notepad Profile'), findsOneWidget);
 
@@ -114,12 +114,14 @@ void main() {
     expect(find.text('Draft Idea'), findsOneWidget);
     expect(find.textContaining('Deleted Today,'), findsOneWidget);
 
-    // Restore the note and go back home.
+    // Restore the note and return to Notes tab.
     await tester.tap(find.text('Restore'));
     await tester.pumpAndSettle();
     expect(find.text('Trash is empty'), findsOneWidget);
 
     await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Notes'));
     await tester.pumpAndSettle();
     expect(find.text('Draft Idea'), findsOneWidget);
 
@@ -127,7 +129,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.delete_outline));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.account_circle_outlined));
+    await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Recently Deleted'));
     await tester.pumpAndSettle();
@@ -141,8 +143,8 @@ void main() {
       (WidgetTester tester) async {
     await tester.pumpWidget(const MyApp());
 
-    // Open Profile menu -> Alarm System.
-    await tester.tap(find.byIcon(Icons.account_circle_outlined));
+    // Open Profile tab -> Alarm System.
+    await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Alarm System'));
@@ -192,18 +194,24 @@ void main() {
     expect(find.text('No alarms set'), findsOneWidget);
   });
 
-  testWidgets('Task Records tracks tasks to be done and completed tasks',
+  testWidgets('Footer tabs navigate between Notes, To Do, and Profile',
       (WidgetTester tester) async {
     await tester.pumpWidget(const MyApp());
 
-    // Open Profile menu -> Task Records.
-    await tester.tap(find.byIcon(Icons.account_circle_outlined));
+    // Verify all 3 footer destinations are rendered.
+    expect(find.text('Notes'), findsOneWidget);
+    expect(find.text('To Do'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
+
+    // Switch to Profile tab and check entries.
+    await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
 
     expect(find.text('Recently Deleted'), findsOneWidget);
     expect(find.text('Alarm System'), findsOneWidget);
     expect(find.text('Task Records'), findsOneWidget);
 
+    // Tap Task Records in Profile to jump to the To Do tab.
     await tester.tap(find.text('Task Records'));
     await tester.pumpAndSettle();
     expect(find.text('No task records yet'), findsOneWidget);
@@ -344,11 +352,12 @@ void main() {
     await tester.tap(find.text('Update Alarm'));
     await tester.pumpAndSettle();
 
-    // Save note and verify updated alarm appears in Alarm System.
+    // Save note, confirm alarm indicator on card, and verify updated alarm in Alarm System.
     await tester.tap(find.byIcon(Icons.check));
     await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.alarm_on), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.account_circle_outlined));
+    await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Alarm System'));
     await tester.pumpAndSettle();
@@ -357,5 +366,47 @@ void main() {
     // Clean up alarm timer before test ends.
     await tester.tap(find.byIcon(Icons.delete_outline));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('Note with an alarm appears in both Notes and To Do tabs',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const MyApp());
+
+    // Create a note and accept the alarm prompt.
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Pay Rent',
+    );
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Yes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save Alarm'));
+    await tester.pumpAndSettle();
+
+    // Go back to Notes tab and verify note + alarm pill appear there.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Pay Rent'), findsOneWidget);
+    expect(find.byIcon(Icons.alarm_on), findsOneWidget);
+
+    // Switch to To Do tab and verify the alarm-linked note also appears there.
+    await tester.tap(find.text('To Do'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pay Rent'), findsOneWidget);
+    expect(find.textContaining('Note alarm: Today,'), findsOneWidget);
+
+    // Mark it completed in To Do and then clear completed alarm.
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    expect(find.text('All tasks are completed.'), findsOneWidget);
+    expect(find.textContaining('Note alarm off'), findsOneWidget);
+
+    await tester.tap(find.text('Clear Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('No task records yet'), findsOneWidget);
   });
 }

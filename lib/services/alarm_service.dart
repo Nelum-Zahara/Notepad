@@ -58,6 +58,28 @@ class AlarmService extends ChangeNotifier {
     return alarm;
   }
 
+  /// Returns note-linked alarms, optionally filtered by [activeNoteIds] and [isEnabled].
+  List<NoteAlarm> noteAlarms({Set<String>? activeNoteIds, bool? isEnabled}) {
+    return _alarms.where((alarm) {
+      if (alarm.noteId == null) return false;
+      if (activeNoteIds != null && !activeNoteIds.contains(alarm.noteId)) {
+        return false;
+      }
+      if (isEnabled != null && alarm.isEnabled != isEnabled) return false;
+      return true;
+    }).toList(growable: false);
+  }
+
+  /// Removes all disabled note-linked alarms.
+  void clearCompletedNoteAlarms() {
+    final removedCount = _alarms.length;
+    _alarms.removeWhere((alarm) => alarm.noteId != null && !alarm.isEnabled);
+    if (_alarms.length != removedCount) {
+      _scheduleNextTimer();
+      notifyListeners();
+    }
+  }
+
   /// Updates an existing alarm by [id] and reschedules its timer.
   void updateAlarm({
     required String id,
