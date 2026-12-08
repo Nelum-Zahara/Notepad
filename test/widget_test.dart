@@ -1,30 +1,361 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:notepad/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  testWidgets('Create, edit, toggle view, and delete a note',
+      (WidgetTester tester) async {
     await tester.pumpWidget(const MyApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    // Initially empty.
+    expect(find.text('No notes yet'), findsOneWidget);
 
-    // Tap the '+' icon and trigger a frame.
+    // Open editor for a new note.
     await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
+    expect(find.text('New Note'), findsOneWidget);
+
+    // Enter title and body content, then save.
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Shopping List',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Write your note here...'),
+      'Milk and Bread',
+    );
+    await tester.pump();
+    expect(find.text('14 chars'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+
+    // Decline alarm prompt to save only.
+    expect(find.text('Set an Alarm?'), findsOneWidget);
+    await tester.tap(find.text('No'));
+    await tester.pumpAndSettle();
+
+    // Verify note card shows title, timestamp, content preview, and count badge.
+    expect(find.text('No notes yet'), findsNothing);
     expect(find.text('1'), findsOneWidget);
+    expect(find.text('Shopping List'), findsOneWidget);
+    expect(find.textContaining('Today,'), findsOneWidget);
+    expect(find.text('Milk and Bread'), findsOneWidget);
+
+    // Toggle to grid view and back to list view.
+    expect(find.byType(ListView), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.grid_view_outlined));
+    await tester.pumpAndSettle();
+    expect(find.byType(GridView), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.view_agenda_outlined));
+    await tester.pumpAndSettle();
+    expect(find.byType(ListView), findsOneWidget);
+
+    // Tap the Edit button on the saved note card.
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit Note'), findsOneWidget);
+    expect(find.textContaining('Edited Today,'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Groceries',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Write your note here...'),
+      'Milk, Bread, Eggs',
+    );
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Groceries'), findsOneWidget);
+    expect(find.text('Milk, Bread, Eggs'), findsOneWidget);
+
+    // Delete the note (moves to Recently Deleted).
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Groceries'), findsNothing);
+    expect(find.text('No notes yet'), findsOneWidget);
+  });
+
+  testWidgets('Recently Deleted restores and permanently deletes notes',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const MyApp());
+
+    // Create and delete a note.
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Draft Idea',
+    );
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('No'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+    expect(find.text('Draft Idea'), findsNothing);
+
+    // Open Profile menu -> Recently Deleted.
+    await tester.tap(find.byIcon(Icons.account_circle_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Notepad Profile'), findsOneWidget);
+
+    await tester.tap(find.text('Recently Deleted'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Draft Idea'), findsOneWidget);
+    expect(find.textContaining('Deleted Today,'), findsOneWidget);
+
+    // Restore the note and go back home.
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trash is empty'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Draft Idea'), findsOneWidget);
+
+    // Delete again and permanently remove from Recently Deleted.
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.account_circle_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recently Deleted'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.delete_forever_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Trash is empty'), findsOneWidget);
+  });
+
+  testWidgets('Alarm System schedules, rings, dismisses, and deletes alarms',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const MyApp());
+
+    // Open Profile menu -> Alarm System.
+    await tester.tap(find.byIcon(Icons.account_circle_outlined));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Alarm System'));
+    await tester.pumpAndSettle();
+    expect(find.text('No alarms set'), findsOneWidget);
+
+    // Add a new alarm.
+    await tester.tap(find.byIcon(Icons.alarm_add_outlined));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Alarm label'),
+      'Read Notes',
+    );
+    await tester.tap(find.text('Save Alarm'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Read Notes'), findsOneWidget);
+
+    // Edit the alarm label.
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Alarm'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Alarm label'),
+      'Study Notes',
+    );
+    await tester.tap(find.text('Update Alarm'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Study Notes'), findsOneWidget);
+    expect(find.textContaining('Read Notes'), findsNothing);
+
+    // Trigger the alarm immediately and dismiss the dialog.
+    await tester.tap(find.byIcon(Icons.notifications_active_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alarm'), findsOneWidget);
+    expect(find.text('Snooze 5 min'), findsOneWidget);
+    await tester.tap(find.text('Dismiss'));
+    await tester.pumpAndSettle();
+
+    // Delete the alarm so everything is clean.
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+    expect(find.text('No alarms set'), findsOneWidget);
+  });
+
+  testWidgets('Task Records tracks tasks to be done and completed tasks',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const MyApp());
+
+    // Open Profile menu -> Task Records.
+    await tester.tap(find.byIcon(Icons.account_circle_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recently Deleted'), findsOneWidget);
+    expect(find.text('Alarm System'), findsOneWidget);
+    expect(find.text('Task Records'), findsOneWidget);
+
+    await tester.tap(find.text('Task Records'));
+    await tester.pumpAndSettle();
+    expect(find.text('No task records yet'), findsOneWidget);
+
+    // Add a task to be done.
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Add a task to be done...'),
+      'Push code to GitHub',
+    );
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Push code to GitHub'), findsOneWidget);
+    expect(find.textContaining('Added Today,'), findsOneWidget);
+
+    // Mark the task as completed.
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+
+    expect(find.text('All tasks are completed.'), findsOneWidget);
+    expect(find.textContaining('Completed Today,'), findsOneWidget);
+
+    // Clear completed tasks.
+    await tester.tap(find.text('Clear Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('No task records yet'), findsOneWidget);
+  });
+
+  testWidgets('Delete note from editor screen and undo from snackbar',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const MyApp());
+
+    // Create a note.
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Temp Note',
+    );
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('No'));
+    await tester.pumpAndSettle();
+
+    // Open the note in editor and tap delete icon in AppBar.
+    await tester.tap(find.text('Temp Note'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Temp Note'), findsNothing);
+    expect(find.text('Moved to Recently Deleted'), findsOneWidget);
+
+    // Tap Undo to restore it immediately.
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Temp Note'), findsOneWidget);
+  });
+
+  testWidgets('New note alarm prompt opens Alarm System when Yes is tapped',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const MyApp());
+
+    // Create a new note.
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Doctor Visit',
+    );
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+
+    // Accept alarm prompt.
+    expect(find.text('Set an Alarm?'), findsOneWidget);
+    await tester.tap(find.text('Yes'));
+    await tester.pumpAndSettle();
+
+    // Alarm System opens with the New Alarm sheet pre-filled.
+    expect(find.text('Alarm System'), findsOneWidget);
+    expect(find.text('New Alarm'), findsOneWidget);
+    expect(
+      find.widgetWithText(TextField, 'Doctor Visit'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Save Alarm'));
+    await tester.pumpAndSettle();
+
+    // Alarm card appears linked to the note; navigate back to verify note saved.
+    expect(find.textContaining('Doctor Visit'), findsWidgets);
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Doctor Visit'), findsOneWidget);
+  });
+
+  testWidgets('Set and edit an alarm directly from Edit Note screen',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const MyApp());
+
+    // Create a note without setting an alarm initially.
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Team Sync',
+    );
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('No'));
+    await tester.pumpAndSettle();
+
+    // Open Edit Note and set an alarm from the header chip.
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Set alarm'), findsOneWidget);
+
+    await tester.tap(find.text('Set alarm'));
+    await tester.pumpAndSettle();
+    expect(find.text('New Alarm'), findsOneWidget);
+
+    await tester.tap(find.text('Save Alarm'));
+    await tester.pumpAndSettle();
+
+    // The alarm chip updates to show the scheduled time, and tapping it opens Edit Alarm.
+    expect(find.textContaining('Alarm: Today,'), findsOneWidget);
+    await tester.tap(find.textContaining('Alarm: Today,'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Alarm'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Alarm label'),
+      'Updated Sync',
+    );
+    await tester.tap(find.text('Update Alarm'));
+    await tester.pumpAndSettle();
+
+    // Save note and verify updated alarm appears in Alarm System.
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.account_circle_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alarm System'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Updated Sync'), findsOneWidget);
+
+    // Clean up alarm timer before test ends.
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
   });
 }
