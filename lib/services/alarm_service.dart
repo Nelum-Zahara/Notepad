@@ -2,15 +2,20 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 
 import '../models/note_alarm.dart';
+import '../utils/alarm_sound.dart';
 
 /// Manages scheduled alarms and notifies listeners when alarms change or ring.
 class AlarmService extends ChangeNotifier {
+  AlarmService({DateTime Function()? nowProvider})
+      : _now = nowProvider ?? DateTime.now;
+
+  final DateTime Function() _now;
   final List<NoteAlarm> _alarms = [];
   int _nextId = 1;
   Timer? _nextAlarmTimer;
+  Timer? _ringingRepeatTimer;
   NoteAlarm? _ringingAlarm;
 
   /// All alarms sorted chronologically by [NoteAlarm.scheduledAt].
@@ -41,11 +46,13 @@ class AlarmService extends ChangeNotifier {
     String? noteId,
     String? noteTitle,
   }) {
+    warmUpAlarmSound();
     final cleanLabel = label.trim().isEmpty ? 'Note Reminder' : label.trim();
+    final normalizedTime = _normalizeFutureTime(scheduledAt);
     final alarm = NoteAlarm(
       id: '${_nextId++}',
       label: cleanLabel,
-      scheduledAt: scheduledAt,
+      scheduledAt: normalizedTime,
       isEnabled: true,
       noteId: noteId,
       noteTitle: noteTitle,
@@ -91,10 +98,12 @@ class AlarmService extends ChangeNotifier {
     final index = _alarms.indexWhere((alarm) => alarm.id == id);
     if (index == -1) return;
 
+    warmUpAlarmSound();
     final cleanLabel = label.trim().isEmpty ? 'Note Reminder' : label.trim();
+    final normalizedTime = _normalizeFutureTime(scheduledAt);
     _alarms[index] = _alarms[index].copyWith(
       label: cleanLabel,
-      scheduledAt: scheduledAt,
+      scheduledAt: normalizedTime,
       isEnabled: true,
       noteId: noteId,
       noteTitle: noteTitle,
@@ -105,14 +114,20 @@ class AlarmService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Toggles an alarm on or off. Re-enabling a past time shifts it by 1 day.
+  /// Toggles an alarm on or off. Re-enabling a past time shifts it forward.
   void toggleAlarm(String id, bool isEnabled) {
     final index = _alarms.indexWhere((alarm) => alarm.id == id);
     if (index == -1) return;
 
+    if (isEnabled) {
+      warmUpAlarmSound();
+    } else if (_ringingAlarm?.id == id) {
+      _stopRinging();
+    }
+
     var nextTime = _alarms[index].scheduledAt;
-    if (isEnabled && !nextTime.isAfter(DateTime.now())) {
-      nextTime = nextTime.add(const Duration(days: 1));
+    if (isEnabled) {
+      nextTime = _normalizeFutureTime(nextTime);
     }
 
     _alarms[index] = _alarms[index].copyWith(
@@ -129,7 +144,7 @@ class AlarmService extends ChangeNotifier {
     final removedCount = _alarms.length;
     _alarms.removeWhere((alarm) => alarm.id == id);
     if (_ringingAlarm?.id == id) {
-      _ringingAlarm = null;
+      _stopRinging();
     }
     if (_alarms.length != removedCount) {
       _scheduleNextTimer();
@@ -139,6 +154,7 @@ class AlarmService extends ChangeNotifier {
 
   /// Triggers an alarm immediately (useful for testing or previewing).
   void triggerAlarmNow(String id) {
+    warmUpAlarmSound();
     final index = _alarms.indexWhere((alarm) => alarm.id == id);
     if (index == -1) return;
     _fireAlarmAt(index);
@@ -152,21 +168,37 @@ class AlarmService extends ChangeNotifier {
     final index = _alarms.indexWhere((alarm) => alarm.id == current.id);
     if (index != -1) {
       _alarms[index] = _alarms[index].copyWith(
-        scheduledAt: DateTime.now().add(duration),
+        scheduledAt: _now().add(duration),
         isEnabled: true,
       );
       _sortAlarms();
     }
-    _ringingAlarm = null;
+    _stopRinging();
     _scheduleNextTimer();
     notifyListeners();
   }
 
-  /// Dismisses the currently ringing alarm.
+  /// Dismisses the currently ringing alarm and turns it off.
   void dismissRingingAlarm() {
-    if (_ringingAlarm == null) return;
-    _ringingAlarm = null;
+    final current = _ringingAlarm;
+    if (current == null) return;
+
+    final index = _alarms.indexWhere((alarm) => alarm.id == current.id);
+    if (index != -1) {
+      _alarms[index] = _alarms[index].copyWith(isEnabled: false);
+    }
+    _stopRinging();
+    _scheduleNextTimer();
     notifyListeners();
+  }
+
+  DateTime _normalizeFutureTime(DateTime scheduledAt) {
+    final now = _now();
+    var candidate = scheduledAt;
+    while (!candidate.isAfter(now)) {
+      candidate = candidate.add(const Duration(days: 1));
+    }
+    return candidate;
   }
 
   void _sortAlarms() {
@@ -177,10 +209,10 @@ class AlarmService extends ChangeNotifier {
     _nextAlarmTimer?.cancel();
     _nextAlarmTimer = null;
 
-    final now = DateTime.now();
+    final now = _now();
     NoteAlarm? nextAlarm;
     for (final alarm in _alarms) {
-      if (alarm.isEnabled) {
+      if (alarm.isEnabled && alarm.id != _ringingAlarm?.id) {
         nextAlarm = alarm;
         break;
       }
@@ -197,10 +229,12 @@ class AlarmService extends ChangeNotifier {
   }
 
   void _checkDueAlarms() {
-    final now = DateTime.now();
+    final cutoff = _now().add(const Duration(milliseconds: 500));
     for (var i = 0; i < _alarms.length; i++) {
       final alarm = _alarms[i];
-      if (alarm.isEnabled && !alarm.scheduledAt.isAfter(now)) {
+      if (alarm.isEnabled &&
+          alarm.id != _ringingAlarm?.id &&
+          !alarm.scheduledAt.isAfter(cutoff)) {
         _fireAlarmAt(i);
         return;
       }
@@ -209,22 +243,30 @@ class AlarmService extends ChangeNotifier {
   }
 
   void _fireAlarmAt(int index) {
-    final fired = _alarms[index].copyWith(isEnabled: false);
-    _alarms[index] = fired;
-    _ringingAlarm = fired;
-    try {
-      SystemSound.play(SystemSoundType.alert);
-    } catch (_) {
-      // Ignore audio errors on platforms or test environments without sound support.
-    }
+    _stopRinging();
+    final alarm = _alarms[index];
+    _ringingAlarm = alarm;
+    playAlarmRingSound();
+    _ringingRepeatTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => playAlarmRingSound(),
+    );
     _scheduleNextTimer();
     notifyListeners();
+  }
+
+  void _stopRinging() {
+    _ringingRepeatTimer?.cancel();
+    _ringingRepeatTimer = null;
+    _ringingAlarm = null;
   }
 
   @override
   void dispose() {
     _nextAlarmTimer?.cancel();
     _nextAlarmTimer = null;
+    _ringingRepeatTimer?.cancel();
+    _ringingRepeatTimer = null;
     super.dispose();
   }
 }

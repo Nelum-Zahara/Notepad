@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:notepad/main.dart';
+import 'package:notepad/services/alarm_service.dart';
 
 void main() {
   testWidgets('Create, edit, toggle view, and delete a note',
@@ -408,5 +409,35 @@ void main() {
     await tester.tap(find.text('Clear Done'));
     await tester.pumpAndSettle();
     expect(find.text('No task records yet'), findsOneWidget);
+  });
+
+  testWidgets('Scheduled alarm rings when its timer fires while idle on Notes tab',
+      (WidgetTester tester) async {
+    final alarmService = AlarmService(nowProvider: tester.binding.clock.now);
+    addTearDown(alarmService.dispose);
+    await tester.pumpWidget(MyApp(alarmService: alarmService));
+
+    // Schedule an alarm 10 seconds in the future using the fake clock.
+    alarmService.addAlarm(
+      label: 'Timer Ring Test',
+      scheduledAt: tester.binding.clock.now().add(const Duration(seconds: 10)),
+    );
+    await tester.pumpAndSettle();
+
+    // Advance fake clock past 10 seconds while idle on Notes tab.
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+
+    // Alarm dialog appears automatically and stays ringing until Dismiss is tapped.
+    expect(find.text('Alarm'), findsOneWidget);
+    expect(find.text('Timer Ring Test'), findsOneWidget);
+    expect(find.text('Snooze 5 min'), findsOneWidget);
+    expect(alarmService.alarms.single.isEnabled, isTrue);
+
+    await tester.tap(find.text('Dismiss'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Timer Ring Test'), findsNothing);
+    expect(alarmService.alarms.single.isEnabled, isFalse);
   });
 }

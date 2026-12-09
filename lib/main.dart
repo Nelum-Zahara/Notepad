@@ -66,6 +66,7 @@ class _MyAppState extends State<MyApp> {
 
   void _onAlarmChanged() {
     if (_alarmService.ringingAlarm != null && !_isAlarmDialogOpen) {
+      WidgetsBinding.instance.scheduleFrame();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           _showRingingAlarmDialog();
@@ -84,7 +85,11 @@ class _MyAppState extends State<MyApp> {
       context: dialogContext,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        icon: const Icon(Icons.alarm_on, size: 36),
+        icon: Icon(
+          Icons.alarm_on,
+          size: 40,
+          color: Theme.of(context).colorScheme.primary,
+        ),
         title: const Text('Alarm'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -93,7 +98,7 @@ class _MyAppState extends State<MyApp> {
               alarm.label,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
             ),
             if (alarm.noteTitle != null && alarm.noteTitle!.isNotEmpty) ...[

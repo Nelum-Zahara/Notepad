@@ -369,14 +369,19 @@ class _AlarmFormSheetState extends State<_AlarmFormSheet> {
     );
     if (picked == null) return;
 
+    var candidate = DateTime(
+      _scheduledAt.year,
+      _scheduledAt.month,
+      _scheduledAt.day,
+      picked.hour,
+      picked.minute,
+    );
+    if (!candidate.isAfter(DateTime.now())) {
+      candidate = candidate.add(const Duration(days: 1));
+    }
+
     setState(() {
-      _scheduledAt = DateTime(
-        _scheduledAt.year,
-        _scheduledAt.month,
-        _scheduledAt.day,
-        picked.hour,
-        picked.minute,
-      );
+      _scheduledAt = candidate;
     });
   }
 
@@ -496,7 +501,12 @@ class _AlarmFormSheetState extends State<_AlarmFormSheet> {
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
+              runSpacing: 6,
               children: [
+                ActionChip(
+                  label: const Text('In 10 sec'),
+                  onPressed: () => _applyPreset(const Duration(seconds: 10)),
+                ),
                 ActionChip(
                   label: const Text('In 1 min'),
                   onPressed: () => _applyPreset(const Duration(minutes: 1)),
@@ -515,7 +525,15 @@ class _AlarmFormSheetState extends State<_AlarmFormSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
+            Text(
+              'Scheduled for ${formatTimestamp(_scheduledAt)}',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 14),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
