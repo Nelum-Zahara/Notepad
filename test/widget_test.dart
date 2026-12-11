@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:notepad/main.dart';
+import 'package:notepad/models/note_alarm.dart';
+import 'package:notepad/screens/alarms_screen.dart';
 import 'package:notepad/services/alarm_service.dart';
+import 'package:notepad/services/note_service.dart';
 
 void main() {
   testWidgets('Create, edit, toggle view, and delete a note',
@@ -439,5 +442,157 @@ void main() {
 
     expect(find.text('Timer Ring Test'), findsNothing);
     expect(alarmService.alarms.single.isEnabled, isFalse);
+  });
+
+  testWidgets('Note title edit, delete/restore, and permanent delete sync linked alarms',
+      (WidgetTester tester) async {
+    final noteService = NoteService();
+    final alarmService = AlarmService(nowProvider: tester.binding.clock.now);
+    addTearDown(noteService.dispose);
+    addTearDown(alarmService.dispose);
+
+    await tester.pumpWidget(
+      MyApp(noteService: noteService, alarmService: alarmService),
+    );
+
+    // Create a note and attach an alarm.
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Initial Title',
+    );
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save Alarm'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(alarmService.alarms.single.noteTitle, 'Initial Title');
+    expect(alarmService.activeCount, 1);
+
+    // Edit note title -> linked alarm noteTitle updates.
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Renamed Title',
+    );
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+    expect(alarmService.alarms.single.noteTitle, 'Renamed Title');
+
+    // Delete note -> alarm is suspended (disabled) so it will not ring in Trash.
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+    expect(alarmService.activeCount, 0);
+    expect(alarmService.alarms.single.isEnabled, isFalse);
+
+    // Restore via Undo -> alarm is re-enabled.
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(alarmService.activeCount, 1);
+    expect(alarmService.alarms.single.isEnabled, isTrue);
+
+    // Delete again and permanently delete from Recently Deleted -> alarm removed.
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recently Deleted'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.delete_forever_outlined));
+    await tester.pumpAndSettle();
+    expect(alarmService.alarms, isEmpty);
+  });
+
+  testWidgets('Two due alarms ring sequentially without overwriting each other',
+      (WidgetTester tester) async {
+    final alarmService = AlarmService(nowProvider: tester.binding.clock.now);
+    addTearDown(alarmService.dispose);
+    await tester.pumpWidget(MyApp(alarmService: alarmService));
+
+    final now = tester.binding.clock.now();
+    alarmService.addAlarm(
+      label: 'First Alarm',
+      scheduledAt: now.add(const Duration(seconds: 5)),
+    );
+    alarmService.addAlarm(
+      label: 'Second Alarm',
+      scheduledAt: now.add(const Duration(seconds: 6)),
+    );
+    await tester.pumpAndSettle();
+
+    // Advance past both alarm times.
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+
+    // First alarm rings first; second does not overwrite it.
+    expect(find.text('First Alarm'), findsOneWidget);
+    expect(find.text('Second Alarm'), findsNothing);
+
+    await tester.tap(find.text('Dismiss'));
+    await tester.pumpAndSettle();
+
+    // Second alarm rings immediately after first is dismissed.
+    expect(find.text('Second Alarm'), findsOneWidget);
+    await tester.tap(find.text('Dismiss'));
+    await tester.pumpAndSettle();
+
+    expect(alarmService.alarms.every((a) => !a.isEnabled), isTrue);
+  });
+
+  testWidgets('Editing a past alarm opens date picker without crashing and handles long note titles',
+      (WidgetTester tester) async {
+    final alarmService = AlarmService();
+    addTearDown(alarmService.dispose);
+
+    final pastDate = DateTime.now().subtract(const Duration(days: 3));
+    final pastAlarm = NoteAlarm(
+      id: '99',
+      label: 'Old Alarm',
+      scheduledAt: pastDate,
+      isEnabled: false,
+    );
+
+    final noteService = NoteService();
+    addTearDown(noteService.dispose);
+    noteService.addNote(
+      title:
+          'A very long note title that should ellipsis inside the dropdown without overflowing horizontally',
+      content: 'Body',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAlarmFormSheet(
+                context,
+                alarmService: alarmService,
+                notes: noteService.notes,
+                existingAlarm: pastAlarm,
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    // Tapping date button for a past-dated alarm should clamp initialDate and open cleanly.
+    await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
   });
 }

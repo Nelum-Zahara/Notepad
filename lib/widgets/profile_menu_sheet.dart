@@ -122,7 +122,10 @@ class ProfileMenuView extends StatelessWidget {
               badgeCount: deletedCount,
               onTap: () => _openScreen(
                 context,
-                RecentlyDeletedScreen(noteService: noteService),
+                RecentlyDeletedScreen(
+                  noteService: noteService,
+                  alarmService: alarmService,
+                ),
               ),
             ),
             const SizedBox(height: 8),

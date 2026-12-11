@@ -13,10 +13,13 @@ class AlarmService extends ChangeNotifier {
 
   final DateTime Function() _now;
   final List<NoteAlarm> _alarms = [];
+  final Set<String> _suspendedAlarmIds = {};
   int _nextId = 1;
   Timer? _nextAlarmTimer;
   Timer? _ringingRepeatTimer;
   NoteAlarm? _ringingAlarm;
+
+  static const Duration _maxTimerDelay = Duration(days: 20);
 
   /// All alarms sorted chronologically by [NoteAlarm.scheduledAt].
   UnmodifiableListView<NoteAlarm> get alarms => UnmodifiableListView(_alarms);
@@ -77,11 +80,108 @@ class AlarmService extends ChangeNotifier {
     }).toList(growable: false);
   }
 
-  /// Removes all disabled note-linked alarms.
-  void clearCompletedNoteAlarms() {
+  /// Removes disabled note-linked alarms (optionally scoped to [activeNoteIds]).
+  void clearCompletedNoteAlarms({Set<String>? activeNoteIds}) {
     final removedCount = _alarms.length;
-    _alarms.removeWhere((alarm) => alarm.noteId != null && !alarm.isEnabled);
+    _alarms.removeWhere((alarm) {
+      if (alarm.noteId == null || alarm.isEnabled) return false;
+      if (_suspendedAlarmIds.contains(alarm.id)) return false;
+      if (activeNoteIds != null && !activeNoteIds.contains(alarm.noteId)) {
+        return false;
+      }
+      return true;
+    });
     if (_alarms.length != removedCount) {
+      _scheduleNextTimer();
+      notifyListeners();
+    }
+  }
+
+  /// Updates the cached [noteTitle] on all alarms linked to [noteId].
+  void syncNoteTitle(String noteId, String newTitle) {
+    final trimmed = newTitle.trim();
+    final displayTitle = trimmed.isEmpty ? 'Untitled' : trimmed;
+    var changed = false;
+
+    for (var i = 0; i < _alarms.length; i++) {
+      final alarm = _alarms[i];
+      if (alarm.noteId == noteId && alarm.noteTitle != displayTitle) {
+        _alarms[i] = alarm.copyWith(noteTitle: displayTitle);
+        changed = true;
+      }
+    }
+    if (_ringingAlarm?.noteId == noteId &&
+        _ringingAlarm?.noteTitle != displayTitle) {
+      _ringingAlarm = _ringingAlarm!.copyWith(noteTitle: displayTitle);
+      changed = true;
+    }
+    if (changed) {
+      notifyListeners();
+    }
+  }
+
+  /// Temporarily disables active alarms linked to a trashed [noteId].
+  void suspendAlarmsForNote(String noteId) {
+    var changed = false;
+    for (var i = 0; i < _alarms.length; i++) {
+      final alarm = _alarms[i];
+      if (alarm.noteId == noteId && alarm.isEnabled) {
+        if (_ringingAlarm?.id == alarm.id) {
+          _stopRinging();
+        }
+        _suspendedAlarmIds.add(alarm.id);
+        _alarms[i] = alarm.copyWith(isEnabled: false);
+        changed = true;
+      }
+    }
+    if (changed) {
+      _scheduleNextTimer();
+      notifyListeners();
+    }
+  }
+
+  /// Re-enables alarms that were suspended when [noteId] was moved to trash.
+  void restoreAlarmsForNote(String noteId) {
+    var changed = false;
+    for (var i = 0; i < _alarms.length; i++) {
+      final alarm = _alarms[i];
+      if (alarm.noteId == noteId && _suspendedAlarmIds.remove(alarm.id)) {
+        _alarms[i] = alarm.copyWith(
+          isEnabled: true,
+          scheduledAt: _normalizeFutureTime(alarm.scheduledAt),
+        );
+        changed = true;
+      }
+    }
+    if (changed) {
+      _sortAlarms();
+      _scheduleNextTimer();
+      notifyListeners();
+    }
+  }
+
+  /// Permanently removes all alarms linked to [noteId].
+  void removeAlarmsForNote(String noteId) {
+    removeAlarmsForNotes([noteId]);
+  }
+
+  /// Permanently removes all alarms linked to any note in [noteIds].
+  void removeAlarmsForNotes(Iterable<String> noteIds) {
+    final targetIds = noteIds.toSet();
+    if (targetIds.isEmpty) return;
+
+    final beforeCount = _alarms.length;
+    if (_ringingAlarm != null && targetIds.contains(_ringingAlarm!.noteId)) {
+      _stopRinging();
+    }
+    _alarms.removeWhere((alarm) {
+      final matches = alarm.noteId != null && targetIds.contains(alarm.noteId);
+      if (matches) {
+        _suspendedAlarmIds.remove(alarm.id);
+      }
+      return matches;
+    });
+    if (_alarms.length != beforeCount) {
       _scheduleNextTimer();
       notifyListeners();
     }
@@ -98,6 +198,7 @@ class AlarmService extends ChangeNotifier {
     final index = _alarms.indexWhere((alarm) => alarm.id == id);
     if (index == -1) return;
 
+    _suspendedAlarmIds.remove(id);
     warmUpAlarmSound();
     final cleanLabel = label.trim().isEmpty ? 'Note Reminder' : label.trim();
     final normalizedTime = _normalizeFutureTime(scheduledAt);
@@ -119,6 +220,7 @@ class AlarmService extends ChangeNotifier {
     final index = _alarms.indexWhere((alarm) => alarm.id == id);
     if (index == -1) return;
 
+    _suspendedAlarmIds.remove(id);
     if (isEnabled) {
       warmUpAlarmSound();
     } else if (_ringingAlarm?.id == id) {
@@ -142,6 +244,7 @@ class AlarmService extends ChangeNotifier {
   /// Deletes the alarm with the matching [id].
   void deleteAlarm(String id) {
     final removedCount = _alarms.length;
+    _suspendedAlarmIds.remove(id);
     _alarms.removeWhere((alarm) => alarm.id == id);
     if (_ringingAlarm?.id == id) {
       _stopRinging();
@@ -209,10 +312,14 @@ class AlarmService extends ChangeNotifier {
     _nextAlarmTimer?.cancel();
     _nextAlarmTimer = null;
 
+    // Wait until the current ringing alarm is snoozed or dismissed before
+    // firing another due alarm so two alarms never overwrite each other.
+    if (_ringingAlarm != null) return;
+
     final now = _now();
     NoteAlarm? nextAlarm;
     for (final alarm in _alarms) {
-      if (alarm.isEnabled && alarm.id != _ringingAlarm?.id) {
+      if (alarm.isEnabled) {
         nextAlarm = alarm;
         break;
       }
@@ -224,17 +331,19 @@ class AlarmService extends ChangeNotifier {
     if (delay <= Duration.zero) {
       _nextAlarmTimer = Timer(Duration.zero, _checkDueAlarms);
     } else {
-      _nextAlarmTimer = Timer(delay, _checkDueAlarms);
+      // Clamp timer delay so JS setTimeout on web never overflows 32-bit int.
+      final clampedDelay = delay > _maxTimerDelay ? _maxTimerDelay : delay;
+      _nextAlarmTimer = Timer(clampedDelay, _checkDueAlarms);
     }
   }
 
   void _checkDueAlarms() {
+    if (_ringingAlarm != null) return;
+
     final cutoff = _now().add(const Duration(milliseconds: 500));
     for (var i = 0; i < _alarms.length; i++) {
       final alarm = _alarms[i];
-      if (alarm.isEnabled &&
-          alarm.id != _ringingAlarm?.id &&
-          !alarm.scheduledAt.isAfter(cutoff)) {
+      if (alarm.isEnabled && !alarm.scheduledAt.isAfter(cutoff)) {
         _fireAlarmAt(i);
         return;
       }

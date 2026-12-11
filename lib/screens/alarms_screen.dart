@@ -343,22 +343,38 @@ class _AlarmFormSheetState extends State<_AlarmFormSheet> {
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
+    final firstDate = DateTime(now.year, now.month, now.day);
+    final lastDate = firstDate.add(const Duration(days: 365));
+    var initialDate =
+        DateTime(_scheduledAt.year, _scheduledAt.month, _scheduledAt.day);
+    if (initialDate.isBefore(firstDate)) {
+      initialDate = firstDate;
+    } else if (initialDate.isAfter(lastDate)) {
+      initialDate = lastDate;
+    }
+
     final picked = await showDatePicker(
       context: context,
-      initialDate: _scheduledAt,
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: now.add(const Duration(days: 365)),
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
     if (picked == null) return;
 
+    var candidate = DateTime(
+      picked.year,
+      picked.month,
+      picked.day,
+      _scheduledAt.hour,
+      _scheduledAt.minute,
+    );
+    final current = DateTime.now();
+    while (!candidate.isAfter(current)) {
+      candidate = candidate.add(const Duration(days: 1));
+    }
+
     setState(() {
-      _scheduledAt = DateTime(
-        picked.year,
-        picked.month,
-        picked.day,
-        _scheduledAt.hour,
-        _scheduledAt.minute,
-      );
+      _scheduledAt = candidate;
     });
   }
 
@@ -452,6 +468,7 @@ class _AlarmFormSheetState extends State<_AlarmFormSheet> {
             if (widget.notes.isNotEmpty) ...[
               DropdownButtonFormField<String?>(
                 initialValue: _selectedNoteId,
+                isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Link a note (optional)',
                   border: OutlineInputBorder(),
@@ -466,6 +483,7 @@ class _AlarmFormSheetState extends State<_AlarmFormSheet> {
                       value: note.id,
                       child: Text(
                         note.title.isNotEmpty ? note.title : 'Untitled',
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),

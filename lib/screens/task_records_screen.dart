@@ -48,7 +48,9 @@ class TaskRecordsScreen extends StatelessWidget {
                 TextButton(
                   onPressed: () {
                     taskService.clearCompleted();
-                    alarmService?.clearCompletedNoteAlarms();
+                    alarmService?.clearCompletedNoteAlarms(
+                      activeNoteIds: activeIds,
+                    );
                   },
                   child: const Text('Clear Done'),
                 ),

@@ -59,11 +59,18 @@ class _NotepadHomeScreenState extends State<NotepadHomeScreen> {
     } else if (result.deleted) {
       _deleteNote(note);
     } else {
-      widget.noteService.updateNote(
-        id: note.id,
-        title: result.title,
-        content: result.content,
-      );
+      final trimmedTitle = result.title.trim();
+      final trimmedContent = result.content.trim();
+      if (trimmedTitle.isEmpty && trimmedContent.isEmpty) {
+        _deleteNote(note);
+      } else {
+        widget.noteService.updateNote(
+          id: note.id,
+          title: result.title,
+          content: result.content,
+        );
+        widget.alarmService.syncNoteTitle(note.id, result.title);
+      }
     }
   }
 
@@ -105,6 +112,7 @@ class _NotepadHomeScreenState extends State<NotepadHomeScreen> {
 
   void _deleteNote(Note note) {
     widget.noteService.deleteNote(note.id);
+    widget.alarmService.suspendAlarmsForNote(note.id);
     final messenger = ScaffoldMessenger.of(context);
     messenger.clearSnackBars();
     messenger.showSnackBar(
@@ -112,7 +120,10 @@ class _NotepadHomeScreenState extends State<NotepadHomeScreen> {
         content: const Text('Moved to Recently Deleted'),
         action: SnackBarAction(
           label: 'Undo',
-          onPressed: () => widget.noteService.restoreNote(note.id),
+          onPressed: () {
+            widget.noteService.restoreNote(note.id);
+            widget.alarmService.restoreAlarmsForNote(note.id);
+          },
         ),
       ),
     );
@@ -134,7 +145,8 @@ class _NotepadHomeScreenState extends State<NotepadHomeScreen> {
             TextButton(
               onPressed: () {
                 widget.taskService.clearCompleted();
-                widget.alarmService.clearCompletedNoteAlarms();
+                widget.alarmService
+                    .clearCompletedNoteAlarms(activeNoteIds: activeIds);
               },
               child: const Text('Clear Done'),
             ),
@@ -522,6 +534,11 @@ class _NoteCard extends StatelessWidget {
                   IconButton(
                     tooltip: 'Edit note',
                     visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.all(4),
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
                     iconSize: 20,
                     color: colorScheme.primary,
                     icon: const Icon(Icons.edit_outlined),
@@ -530,6 +547,11 @@ class _NoteCard extends StatelessWidget {
                   IconButton(
                     tooltip: 'Delete note',
                     visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.all(4),
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
                     iconSize: 22,
                     color: colorScheme.error,
                     icon: const Icon(Icons.delete_outline),

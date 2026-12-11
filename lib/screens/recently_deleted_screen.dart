@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../models/note.dart';
+import '../services/alarm_service.dart';
 import '../services/note_service.dart';
 import '../utils/date_formatter.dart';
 
 /// Displays deleted notes and lets the user restore or permanently remove them.
 class RecentlyDeletedScreen extends StatelessWidget {
-  const RecentlyDeletedScreen({super.key, required this.noteService});
+  const RecentlyDeletedScreen({
+    super.key,
+    required this.noteService,
+    this.alarmService,
+  });
 
   final NoteService noteService;
+  final AlarmService? alarmService;
 
   Future<void> _confirmEmptyTrash(BuildContext context) async {
     final confirmed = await showDialog<bool>(
@@ -32,7 +38,10 @@ class RecentlyDeletedScreen extends StatelessWidget {
     );
 
     if (confirmed == true) {
+      final deletedIds =
+          noteService.deletedNotes.map((note) => note.id).toList();
       noteService.emptyTrash();
+      alarmService?.removeAlarmsForNotes(deletedIds);
     }
   }
 
@@ -128,12 +137,16 @@ class RecentlyDeletedScreen extends StatelessWidget {
                             const SizedBox(height: 12),
                         itemBuilder: (context, index) => _DeletedNoteCard(
                           note: deletedNotes[index],
-                          onRestore: () =>
-                              noteService.restoreNote(deletedNotes[index].id),
-                          onDeleteForever: () =>
-                              noteService.permanentlyDeleteNote(
-                            deletedNotes[index].id,
-                          ),
+                          onRestore: () {
+                            final noteId = deletedNotes[index].id;
+                            noteService.restoreNote(noteId);
+                            alarmService?.restoreAlarmsForNote(noteId);
+                          },
+                          onDeleteForever: () {
+                            final noteId = deletedNotes[index].id;
+                            noteService.permanentlyDeleteNote(noteId);
+                            alarmService?.removeAlarmsForNote(noteId);
+                          },
                         ),
                       ),
                     ),

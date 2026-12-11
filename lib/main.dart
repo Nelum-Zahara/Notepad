@@ -81,55 +81,67 @@ class _MyAppState extends State<MyApp> {
     if (alarm == null || dialogContext == null || _isAlarmDialogOpen) return;
 
     _isAlarmDialogOpen = true;
-    await showDialog<void>(
-      context: dialogContext,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        icon: Icon(
-          Icons.alarm_on,
-          size: 40,
-          color: Theme.of(context).colorScheme.primary,
-        ),
-        title: const Text('Alarm'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              alarm.label,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            if (alarm.noteTitle != null && alarm.noteTitle!.isNotEmpty) ...[
-              const SizedBox(height: 8),
+    try {
+      await showDialog<void>(
+        context: dialogContext,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          icon: Icon(
+            Icons.alarm_on,
+            size: 40,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          title: const Text('Alarm'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               Text(
-                'Linked note: ${alarm.noteTitle}',
+                alarm.label,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
               ),
+              if (alarm.noteTitle != null && alarm.noteTitle!.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Linked note: ${alarm.noteTitle}',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                _alarmService.snoozeRingingAlarm();
+                Navigator.pop(context);
+              },
+              child: const Text('Snooze 5 min'),
+            ),
+            FilledButton(
+              onPressed: () {
+                _alarmService.dismissRingingAlarm();
+                Navigator.pop(context);
+              },
+              child: const Text('Dismiss'),
+            ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              _alarmService.snoozeRingingAlarm();
-              Navigator.pop(context);
-            },
-            child: const Text('Snooze 5 min'),
-          ),
-          FilledButton(
-            onPressed: () {
-              _alarmService.dismissRingingAlarm();
-              Navigator.pop(context);
-            },
-            child: const Text('Dismiss'),
-          ),
-        ],
-      ),
-    );
-    _isAlarmDialogOpen = false;
+      );
+    } finally {
+      _isAlarmDialogOpen = false;
+    }
+
+    if (mounted && _alarmService.ringingAlarm != null) {
+      WidgetsBinding.instance.scheduleFrame();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _showRingingAlarmDialog();
+        }
+      });
+    }
   }
 
   @override

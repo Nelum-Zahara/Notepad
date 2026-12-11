@@ -72,8 +72,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final alarmService = widget.alarmService;
     if (alarmService == null) return Future.value();
 
-    final availableNotes = widget.noteService?.notes ?? [existingNote];
     final draftNote = existingNote.copyWith(title: _titleController.text.trim());
+    final availableNotes = (widget.noteService?.notes ?? [existingNote])
+        .map((note) => note.id == existingNote.id ? draftNote : note)
+        .toList(growable: false);
 
     return showAlarmFormSheet(
       context,
