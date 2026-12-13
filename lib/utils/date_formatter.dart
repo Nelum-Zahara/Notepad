@@ -23,8 +23,8 @@ String formatClockTime(DateTime dateTime) {
 /// Formats the relative or calendar day label for [dateTime].
 String formatDayLabel(DateTime dateTime, {DateTime? now}) {
   final current = now ?? DateTime.now();
-  final today = DateTime(current.year, current.month, current.day);
-  final targetDay = DateTime(dateTime.year, dateTime.month, dateTime.day);
+  final today = DateTime.utc(current.year, current.month, current.day);
+  final targetDay = DateTime.utc(dateTime.year, dateTime.month, dateTime.day);
   final dayDiff = today.difference(targetDay).inDays;
 
   if (dayDiff == 0) return 'Today';

@@ -424,6 +424,52 @@ class _NoteCard extends StatelessWidget {
     final activeAlarm =
         linkedAlarm != null && linkedAlarm!.isEnabled ? linkedAlarm : null;
 
+    final titleWidget = Text(
+      displayTitle,
+      maxLines: isGrid ? 2 : 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+        fontStyle: hasTitle ? FontStyle.normal : FontStyle.italic,
+        color: hasTitle ? colorScheme.onSurface : colorScheme.onSurfaceVariant,
+      ),
+    );
+
+    final alarmBadge = activeAlarm == null
+        ? null
+        : Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: 3,
+            ),
+            decoration: BoxDecoration(
+              color: colorScheme.primaryContainer.withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.alarm_on,
+                  size: 13,
+                  color: colorScheme.onPrimaryContainer,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    formatTimestamp(activeAlarm.scheduledAt),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -433,59 +479,24 @@ class _NoteCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      displayTitle,
-                      maxLines: isGrid ? 2 : 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        fontStyle:
-                            hasTitle ? FontStyle.normal : FontStyle.italic,
-                        color: hasTitle
-                            ? colorScheme.onSurface
-                            : colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  if (activeAlarm != null)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer
-                              .withValues(alpha: 0.6),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.alarm_on,
-                              size: 13,
-                              color: colorScheme.onPrimaryContainer,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              formatTimestamp(activeAlarm.scheduledAt),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onPrimaryContainer,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+              if (isGrid) ...[
+                titleWidget,
+                if (alarmBadge != null) ...[
+                  const SizedBox(height: 6),
+                  alarmBadge,
                 ],
-              ),
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: titleWidget),
+                    if (alarmBadge != null)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: alarmBadge,
+                      ),
+                  ],
+                ),
               if (note.content.isNotEmpty) ...[
                 const SizedBox(height: 6),
                 if (isGrid)

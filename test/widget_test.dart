@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notepad/main.dart';
 import 'package:notepad/models/note_alarm.dart';
 import 'package:notepad/screens/alarms_screen.dart';
+import 'package:notepad/screens/note_editor_screen.dart';
 import 'package:notepad/services/alarm_service.dart';
 import 'package:notepad/services/note_service.dart';
+import 'package:notepad/utils/date_formatter.dart';
 
 void main() {
   testWidgets('Create, edit, toggle view, and delete a note',
@@ -594,5 +596,113 @@ void main() {
 
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('NoteEditorScreen handles compact height without overflow and does not leak unsaved title to alarm',
+      (WidgetTester tester) async {
+    final noteService = NoteService();
+    final alarmService = AlarmService();
+    addTearDown(noteService.dispose);
+    addTearDown(alarmService.dispose);
+
+    final note = noteService.addNote(title: 'Saved Title', content: 'Body')!;
+
+    await tester.binding.setSurfaceSize(const Size(360, 220));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NoteEditorScreen(
+          note: note,
+          alarmService: alarmService,
+          noteService: noteService,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    // Restore normal height to interact with alarm sheet cleanly.
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Unsaved Draft Title',
+    );
+    await tester.tap(find.text('Set alarm'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Save Alarm'));
+    await tester.pumpAndSettle();
+
+    expect(alarmService.alarms.single.noteTitle, 'Saved Title');
+    alarmService.deleteAlarm(alarmService.alarms.single.id);
+  });
+
+  testWidgets('Trashed note alarms stay hidden in Alarm System and Grid View fits alarm badge on narrow phone',
+      (WidgetTester tester) async {
+    final noteService = NoteService();
+    final alarmService = AlarmService(nowProvider: tester.binding.clock.now);
+    addTearDown(noteService.dispose);
+    addTearDown(alarmService.dispose);
+
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final note = noteService.addNote(
+      title: 'Meeting Notes With Long Title',
+      content: 'Agenda items',
+    )!;
+    alarmService.addAlarm(
+      label: 'Prep',
+      scheduledAt: tester.binding.clock.now().add(const Duration(days: 2)),
+      noteId: note.id,
+      noteTitle: note.title,
+    );
+
+    await tester.pumpWidget(
+      MyApp(noteService: noteService, alarmService: alarmService),
+    );
+    await tester.pumpAndSettle();
+
+    // Switch to Grid View on narrow 360px phone and verify zero overflow.
+    await tester.tap(find.byIcon(Icons.grid_view_outlined));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    // Delete the note -> alarm is hidden in Alarm System.
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alarm System'));
+    await tester.pumpAndSettle();
+    expect(find.text('No alarms set'), findsOneWidget);
+
+    // Restore from Recently Deleted -> alarm reappears in Alarm System.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recently Deleted'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alarm System'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Prep'), findsOneWidget);
+
+    // Clean up alarm timer.
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+  });
+
+  test('formatDayLabel handles calendar day boundaries accurately', () {
+    final now = DateTime(2026, 3, 9, 10, 0);
+    expect(formatDayLabel(DateTime(2026, 3, 9, 23, 59), now: now), 'Today');
+    expect(formatDayLabel(DateTime(2026, 3, 8, 10, 0), now: now), 'Yesterday');
+    expect(formatDayLabel(DateTime(2026, 3, 10, 0, 1), now: now), 'Tomorrow');
   });
 }

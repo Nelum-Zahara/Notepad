@@ -78,7 +78,7 @@ class _AlarmsScreenState extends State<AlarmsScreen> {
     return ListenableBuilder(
       listenable: widget.alarmService,
       builder: (context, _) {
-        final alarms = widget.alarmService.alarms;
+        final alarms = widget.alarmService.visibleAlarms;
 
         return Scaffold(
           appBar: AppBar(
@@ -369,8 +369,16 @@ class _AlarmFormSheetState extends State<_AlarmFormSheet> {
       _scheduledAt.minute,
     );
     final current = DateTime.now();
-    while (!candidate.isAfter(current)) {
-      candidate = candidate.add(const Duration(days: 1));
+    if (!candidate.isAfter(current)) {
+      if (picked.year == current.year &&
+          picked.month == current.month &&
+          picked.day == current.day) {
+        candidate = current.add(const Duration(minutes: 5));
+      } else {
+        while (!candidate.isAfter(current)) {
+          candidate = candidate.add(const Duration(days: 1));
+        }
+      }
     }
 
     setState(() {

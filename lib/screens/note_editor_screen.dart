@@ -72,10 +72,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final alarmService = widget.alarmService;
     if (alarmService == null) return Future.value();
 
+    final availableNotes = widget.noteService?.notes ?? [existingNote];
     final draftNote = existingNote.copyWith(title: _titleController.text.trim());
-    final availableNotes = (widget.noteService?.notes ?? [existingNote])
-        .map((note) => note.id == existingNote.id ? draftNote : note)
-        .toList(growable: false);
 
     return showAlarmFormSheet(
       context,
@@ -155,124 +153,148 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextField(
-                      controller: _titleController,
-                      autofocus: existingNote == null,
-                      textInputAction: TextInputAction.next,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Title',
-                        hintStyle: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: colorScheme.onSurfaceVariant
-                              .withValues(alpha: 0.55),
-                        ),
-                        prefixIcon: Icon(
-                          Icons.edit_note_rounded,
-                          color: colorScheme.primary,
-                        ),
-                        prefixIconConstraints: const BoxConstraints(
-                          minWidth: 36,
-                          minHeight: 32,
-                        ),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: _contentController,
-                      builder: (context, value, _) {
-                        final charCount = value.text.length;
-                        final wordCount = _countWords(value.text);
-                        return Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            if (existingNote != null)
-                              _MetaChip(
-                                icon: Icons.schedule,
-                                label:
-                                    'Edited ${formatTimestamp(existingNote.updatedAt)}',
-                              )
-                            else
-                              const _MetaChip(
-                                icon: Icons.auto_awesome_outlined,
-                                label: 'Draft',
-                              ),
-                            _MetaChip(
-                              icon: Icons.short_text,
-                              label:
-                                  '$wordCount ${wordCount == 1 ? 'word' : 'words'}',
-                            ),
-                            _MetaChip(
-                              icon: Icons.text_fields,
-                              label:
-                                  '$charCount ${charCount == 1 ? 'char' : 'chars'}',
-                            ),
-                            if (canManageAlarm && existingNote != null)
-                              _MetaChip(
-                                icon: linkedAlarm != null
-                                    ? Icons.alarm_on
-                                    : Icons.alarm_add_outlined,
-                                label: linkedAlarm == null
-                                    ? 'Set alarm'
-                                    : linkedAlarm.isEnabled
-                                        ? 'Alarm: ${formatTimestamp(linkedAlarm.scheduledAt)}'
-                                        : 'Alarm: Off',
-                                onTap: () =>
-                                    _openAlarmEditor(existingNote, linkedAlarm),
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: TextField(
-                    controller: _contentController,
-                    maxLines: null,
-                    expands: true,
-                    textAlignVertical: TextAlignVertical.top,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      height: 1.6,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+          final bottomPadding = isKeyboardOpen ? 16.0 : 88.0;
+          final isCompactHeight = constraints.maxHeight < 260;
+
+          final headerCard = Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _titleController,
+                    autofocus: existingNote == null,
+                    textInputAction: TextInputAction.next,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'Write your note here...',
-                      hintStyle: theme.textTheme.bodyLarge?.copyWith(
+                      hintText: 'Title',
+                      hintStyle: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
                         color: colorScheme.onSurfaceVariant
                             .withValues(alpha: 0.55),
                       ),
+                      prefixIcon: Icon(
+                        Icons.edit_note_rounded,
+                        color: colorScheme.primary,
+                      ),
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 32,
+                      ),
                       border: InputBorder.none,
-                      contentPadding: EdgeInsets.zero,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 4),
                     ),
+                  ),
+                  const SizedBox(height: 10),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _contentController,
+                    builder: (context, value, _) {
+                      final charCount = value.text.length;
+                      final wordCount = _countWords(value.text);
+                      return Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          if (existingNote != null)
+                            _MetaChip(
+                              icon: Icons.schedule,
+                              label:
+                                  'Edited ${formatTimestamp(existingNote.updatedAt)}',
+                            )
+                          else
+                            const _MetaChip(
+                              icon: Icons.auto_awesome_outlined,
+                              label: 'Draft',
+                            ),
+                          _MetaChip(
+                            icon: Icons.short_text,
+                            label:
+                                '$wordCount ${wordCount == 1 ? 'word' : 'words'}',
+                          ),
+                          _MetaChip(
+                            icon: Icons.text_fields,
+                            label:
+                                '$charCount ${charCount == 1 ? 'char' : 'chars'}',
+                          ),
+                          if (canManageAlarm && existingNote != null)
+                            _MetaChip(
+                              icon: linkedAlarm != null
+                                  ? Icons.alarm_on
+                                  : Icons.alarm_add_outlined,
+                              label: linkedAlarm == null
+                                  ? 'Set alarm'
+                                  : linkedAlarm.isEnabled
+                                      ? 'Alarm: ${formatTimestamp(linkedAlarm.scheduledAt)}'
+                                      : 'Alarm: Off',
+                              onTap: () =>
+                                  _openAlarmEditor(existingNote, linkedAlarm),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+
+          Widget buildContentCard({required bool expands}) {
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: TextField(
+                  controller: _contentController,
+                  minLines: expands ? null : 4,
+                  maxLines: null,
+                  expands: expands,
+                  textAlignVertical: TextAlignVertical.top,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    height: 1.6,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Write your note here...',
+                    hintStyle: theme.textTheme.bodyLarge?.copyWith(
+                      color:
+                          colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
+                    ),
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.zero,
                   ),
                 ),
               ),
+            );
+          }
+
+          if (isCompactHeight) {
+            return ListView(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, bottomPadding),
+              children: [
+                headerCard,
+                const SizedBox(height: 12),
+                buildContentCard(expands: false),
+              ],
+            );
+          }
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, bottomPadding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                headerCard,
+                const SizedBox(height: 12),
+                Expanded(child: buildContentCard(expands: true)),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _saveNote,

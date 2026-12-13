@@ -24,6 +24,11 @@ class AlarmService extends ChangeNotifier {
   /// All alarms sorted chronologically by [NoteAlarm.scheduledAt].
   UnmodifiableListView<NoteAlarm> get alarms => UnmodifiableListView(_alarms);
 
+  /// Alarms visible to the user (excludes alarms suspended by trashed notes).
+  List<NoteAlarm> get visibleAlarms => _alarms
+      .where((alarm) => !_suspendedAlarmIds.contains(alarm.id))
+      .toList(growable: false);
+
   /// Count of currently enabled alarms.
   int get activeCount => _alarms.where((alarm) => alarm.isEnabled).length;
 
