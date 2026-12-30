@@ -14,10 +14,19 @@ Future<void> showAlarmFormSheet(
   Note? initialNote,
   NoteAlarm? existingAlarm,
 }) {
+  final theme = Theme.of(context);
+  final surfaceColor = theme.cardTheme.color ?? theme.colorScheme.surface;
+
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
+    useSafeArea: true,
+    showDragHandle: false,
+    backgroundColor: surfaceColor,
+    constraints: const BoxConstraints(maxWidth: 460),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
     builder: (context) => _AlarmFormSheet(
       alarmService: alarmService,
       notes: notes,
@@ -305,9 +314,18 @@ class _AlarmFormSheet extends StatefulWidget {
 }
 
 class _AlarmFormSheetState extends State<_AlarmFormSheet> {
+  static const List<({String label, Duration offset})> _quickPresets = [
+    (label: 'In 10 sec', offset: Duration(seconds: 10)),
+    (label: 'In 1 min', offset: Duration(minutes: 1)),
+    (label: 'In 5 min', offset: Duration(minutes: 5)),
+    (label: 'In 15 min', offset: Duration(minutes: 15)),
+    (label: 'In 1 hr', offset: Duration(hours: 1)),
+  ];
+
   late final TextEditingController _labelController;
   late DateTime _scheduledAt;
   String? _selectedNoteId;
+  Duration? _selectedPresetOffset;
 
   @override
   void initState() {
@@ -321,6 +339,8 @@ class _AlarmFormSheetState extends State<_AlarmFormSheet> {
     );
     _scheduledAt =
         existing?.scheduledAt ?? DateTime.now().add(const Duration(minutes: 5));
+    _selectedPresetOffset =
+        existing == null ? const Duration(minutes: 5) : null;
 
     final candidateNoteId = existing?.noteId ?? initial?.id;
     _selectedNoteId =
@@ -338,6 +358,7 @@ class _AlarmFormSheetState extends State<_AlarmFormSheet> {
   void _applyPreset(Duration offset) {
     setState(() {
       _scheduledAt = DateTime.now().add(offset);
+      _selectedPresetOffset = offset;
     });
   }
 
@@ -383,6 +404,7 @@ class _AlarmFormSheetState extends State<_AlarmFormSheet> {
 
     setState(() {
       _scheduledAt = candidate;
+      _selectedPresetOffset = null;
     });
   }
 
@@ -393,6 +415,7 @@ class _AlarmFormSheetState extends State<_AlarmFormSheet> {
     );
     if (picked == null) return;
 
+    final current = DateTime.now();
     var candidate = DateTime(
       _scheduledAt.year,
       _scheduledAt.month,
@@ -400,12 +423,13 @@ class _AlarmFormSheetState extends State<_AlarmFormSheet> {
       picked.hour,
       picked.minute,
     );
-    if (!candidate.isAfter(DateTime.now())) {
+    while (!candidate.isAfter(current)) {
       candidate = candidate.add(const Duration(days: 1));
     }
 
     setState(() {
       _scheduledAt = candidate;
+      _selectedPresetOffset = null;
     });
   }
 
@@ -447,128 +471,357 @@ class _AlarmFormSheetState extends State<_AlarmFormSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final isEditing = widget.existingAlarm != null;
+    final borderColor =
+        theme.dividerTheme.color ?? colorScheme.outlineVariant;
+    final insetFill = theme.scaffoldBackgroundColor;
+    final cardFill = theme.cardTheme.color ?? colorScheme.surface;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + bottomInset),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              isEditing ? 'Edit Alarm' : 'New Alarm',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
+      padding: EdgeInsets.fromLTRB(20, 10, 20, 20 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: colorScheme.outlineVariant,
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _labelController,
-              decoration: const InputDecoration(
-                labelText: 'Alarm label',
-                hintText: 'e.g. Review meeting notes',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 14),
-            if (widget.notes.isNotEmpty) ...[
-              DropdownButtonFormField<String?>(
-                initialValue: _selectedNoteId,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Link a note (optional)',
-                  border: OutlineInputBorder(),
-                ),
-                items: [
-                  const DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text('None'),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  isEditing ? 'Edit Alarm' : 'New Alarm',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.4,
                   ),
-                  ...widget.notes.map(
-                    (note) => DropdownMenuItem<String?>(
-                      value: note.id,
-                      child: Text(
-                        note.title.isNotEmpty ? note.title : 'Untitled',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                ),
+              ),
+              Material(
+                color: insetFill,
+                shape: CircleBorder(side: BorderSide(color: borderColor)),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => Navigator.pop(context),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      color: insetFill,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 14, 12),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: _pickTime,
+                                  child: Padding(
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 2),
+                                    child: Text(
+                                      formatClockTime(_scheduledAt),
+                                      style: TextStyle(
+                                        fontSize: 40,
+                                        height: 1.05,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -1.4,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                        color: colorScheme.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  _CompactPickerPill(
+                                    icon: Icons.calendar_today_outlined,
+                                    label: formatDayLabel(_scheduledAt),
+                                    backgroundColor: cardFill,
+                                    borderColor: borderColor,
+                                    onTap: _pickDate,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  _CompactPickerPill(
+                                    icon: Icons.access_time,
+                                    label: 'Set time',
+                                    backgroundColor: cardFill,
+                                    borderColor: borderColor,
+                                    onTap: _pickTime,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        Divider(height: 1, color: borderColor),
+                        SizedBox(
+                          height: 44,
+                          child: ListView.separated(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            scrollDirection: Axis.horizontal,
+                            itemCount: _quickPresets.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 6),
+                            itemBuilder: (context, index) {
+                              final preset = _quickPresets[index];
+                              final isSelected =
+                                  _selectedPresetOffset == preset.offset;
+                              return _QuickOffsetPill(
+                                label: preset.label,
+                                isSelected: isSelected,
+                                onTap: () => _applyPreset(preset.offset),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: insetFill,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Column(
+                      children: [
+                        TextField(
+                          controller: _labelController,
+                          textCapitalization: TextCapitalization.sentences,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'Alarm label',
+                            hintText: 'e.g. Review meeting notes',
+                            floatingLabelBehavior: FloatingLabelBehavior.always,
+                            labelStyle: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            border: InputBorder.none,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                          ),
+                        ),
+                        if (widget.notes.isNotEmpty) ...[
+                          Divider(height: 1, color: borderColor),
+                          DropdownButtonFormField<String?>(
+                            initialValue: _selectedNoteId,
+                            isExpanded: true,
+                            borderRadius: BorderRadius.circular(14),
+                            dropdownColor: cardFill,
+                            icon: Icon(
+                              Icons.unfold_more_rounded,
+                              size: 18,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
+                              color: colorScheme.onSurface,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'Link a note (optional)',
+                              floatingLabelBehavior:
+                                  FloatingLabelBehavior.always,
+                              labelStyle: theme.textTheme.labelSmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              border: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                            ),
+                            items: [
+                              const DropdownMenuItem<String?>(
+                                value: null,
+                                child: Text('None'),
+                              ),
+                              ...widget.notes.map(
+                                (note) => DropdownMenuItem<String?>(
+                                  value: note.id,
+                                  child: Text(
+                                    note.title.isNotEmpty
+                                        ? note.title
+                                        : 'Untitled',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            onChanged: (value) {
+                              setState(() {
+                                _selectedNoteId = value;
+                              });
+                            },
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],
-                onChanged: (value) {
-                  setState(() {
-                    _selectedNoteId = value;
-                  });
-                },
               ),
-              const SizedBox(height: 14),
-            ],
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _pickDate,
-                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                    label: Text(formatDayLabel(_scheduledAt)),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _pickTime,
-                    icon: const Icon(Icons.access_time, size: 18),
-                    label: Text(formatClockTime(_scheduledAt)),
-                  ),
-                ),
-              ],
             ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                ActionChip(
-                  label: const Text('In 10 sec'),
-                  onPressed: () => _applyPreset(const Duration(seconds: 10)),
-                ),
-                ActionChip(
-                  label: const Text('In 1 min'),
-                  onPressed: () => _applyPreset(const Duration(minutes: 1)),
-                ),
-                ActionChip(
-                  label: const Text('In 5 min'),
-                  onPressed: () => _applyPreset(const Duration(minutes: 5)),
-                ),
-                ActionChip(
-                  label: const Text('In 15 min'),
-                  onPressed: () => _applyPreset(const Duration(minutes: 15)),
-                ),
-                ActionChip(
-                  label: const Text('In 1 hr'),
-                  onPressed: () => _applyPreset(const Duration(hours: 1)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Scheduled for ${formatTimestamp(_scheduledAt)}',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.primary,
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 15,
                 fontWeight: FontWeight.w600,
+                letterSpacing: 0.1,
               ),
             ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _saveAlarm,
-                icon: const Icon(Icons.check),
-                label: Text(isEditing ? 'Update Alarm' : 'Save Alarm'),
+            onPressed: _saveAlarm,
+            child: Text(isEditing ? 'Update Alarm' : 'Save Alarm'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactPickerPill extends StatelessWidget {
+  const _CompactPickerPill({
+    required this.icon,
+    required this.label,
+    required this.backgroundColor,
+    required this.borderColor,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color backgroundColor;
+  final Color borderColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Material(
+      color: backgroundColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: borderColor),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: colorScheme.primary),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickOffsetPill extends StatelessWidget {
+  const _QuickOffsetPill({
+    required this.label,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Material(
+      color: isSelected
+          ? colorScheme.primary.withValues(alpha: 0.13)
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          child: Center(
+            child: Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: isSelected
+                    ? colorScheme.primary
+                    : colorScheme.onSurfaceVariant,
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
